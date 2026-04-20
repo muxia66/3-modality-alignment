@@ -593,16 +593,31 @@ class AuroraForPrediction(AuroraPreTrainedModel, TSGenerationMixin):
                 mask = torch.tensor([1] * origin_length + [0] * pad_length, device=labels.device)
                 mask = mask.unsqueeze(0)
 
-            reco = rearrange(self.linear_head(x_rec), 'b n p -> b (n p)')
+            # reco = rearrange(self.linear_head(x_rec), 'b n p -> b (n p)')
+            # fore = rearrange(self.linear_head(x_dec), 'b n p -> b (n p)')
+            # if revin:
+            #     fore = fore * stdev + means
+
+            # reco_loss = self.point_loss(reco[:, :input_ids.shape[-1]], input_ids)
+            # fore_loss = self.point_loss(fore[:, :origin_length], origin_labels)
+            # reco_loss = reco_loss[reco_loss < eps]
+            # fore_loss = fore_loss[fore_loss < eps]
+            # point_loss = reco_loss.mean() + fore_loss.mean()
+
             fore = rearrange(self.linear_head(x_dec), 'b n p -> b (n p)')
             if revin:
                 fore = fore * stdev + means
 
-            reco_loss = self.point_loss(reco[:, :input_ids.shape[-1]], input_ids)
             fore_loss = self.point_loss(fore[:, :origin_length], origin_labels)
-            reco_loss = reco_loss[reco_loss < eps]
             fore_loss = fore_loss[fore_loss < eps]
-            point_loss = reco_loss.mean() + fore_loss.mean()
+
+            if x_rec is not None:
+                reco = rearrange(self.linear_head(x_rec), 'b n p -> b (n p)')
+                reco_loss = self.point_loss(reco[:, :input_ids.shape[-1]], input_ids)
+                reco_loss = reco_loss[reco_loss < eps]
+                point_loss = reco_loss.mean() + fore_loss.mean()
+            else:
+                point_loss = fore_loss.mean()   # 以防验证时x_rec没有导致报错
 
             shift_labels = labels.unfold(
                 dimension=-1, size=self.config.token_len, step=self.config.token_len)

@@ -5,7 +5,8 @@ from runner import AuroraRunner
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--data_path', '-d', type=str,
-                        help='Path to training data. (Folder contains data files, or data file)', default='/attached/remote-home2/lny/mine/Aurora-main/train_data/dataset1')
+                        help='Path to training data. (Folder contains data files, or data file)', default='/attached/remote-home2/lny/mine/Aurora-main/train_data/UK')
+    parser.add_argument('--val_data_path', type=str, default='/attached/remote-home2/lny/mine/Aurora-main/val_data/UK', help='validation data path')   # 新增验证集路径
     parser.add_argument('--model_path', '-m', type=str, default='/attached/remote-home2/lny/mine/Aurora-main/TimeMMD/aurora_ckpt',
                         help='Path to pretrained model. Default: aurora/')
     parser.add_argument('--seq_len', type=int, default=528, help='Input Length')
@@ -65,6 +66,7 @@ if __name__ == '__main__':
 
     runner.train_model(
         data_path=args.data_path,
+        val_data_path=args.val_data_path,   # 新增验证集
 
         seq_len=args.seq_len,
         pred_len=args.pred_len,

@@ -6,6 +6,9 @@ from operator import mul
 
 import torch
 
+import json
+import matplotlib.pyplot as plt
+
 from aurora.modeling_aurora import AuroraForPrediction
 from aurora.configuration_aurora import AuroraConfig
 from trainer.hf_trainer import AuroraTrainingArguments, AuroraTrainer
@@ -160,13 +163,22 @@ class AuroraRunner:
 
         # Training
         train_ds = self.get_train_dataset(train_config['data_path'], seq_len=train_config['seq_len'], pred_len=train_config['pred_len'])
+
+        # val
+        eval_ds = None
+        if train_config.get('val_data_path', None):
+            eval_ds = self.get_train_dataset(train_config['val_data_path'],seq_len=train_config['seq_len'],pred_len=train_config['pred_len'])
+
         trainer = AuroraTrainer(
             model=model,
             args=training_args,
             train_dataset=train_ds,
+            eval_dataset=eval_ds,  # val
         )
         trainer.train()
         trainer.save_model(self.output_path)
+        save_training_loss_curve(trainer, self.output_path)  # plot train loss
+        save_validation_loss_curve(trainer, self.output_path)     # plot val loss
         log_in_local_rank_0(f'Saving model to {self.output_path}')
 
         return trainer.model
@@ -218,3 +230,89 @@ def _safe_float(number):
         return None
     else:
         return float(number)
+
+# plot train loss
+
+def save_training_loss_curve(trainer, output_path):
+    log_history = trainer.state.log_history
+
+    steps = []
+    losses = []
+
+    for item in log_history:
+        if 'loss' in item and 'step' in item:
+            try:
+                steps.append(item['step'])
+                losses.append(float(item['loss']))
+            except Exception:
+                continue
+
+    if len(losses) == 0:
+        print('[WARN] No training loss found in trainer.state.log_history')
+        return
+
+    os.makedirs(output_path, exist_ok=True)
+
+    # 保存原始 loss 记录
+    with open(os.path.join(output_path, 'train_loss_history.json'), 'w', encoding='utf-8') as f:
+        json.dump(
+            [{'step': s, 'loss': l} for s, l in zip(steps, losses)],
+            f,
+            ensure_ascii=False,
+            indent=2
+        )
+
+    # 画图
+    plt.figure(figsize=(8, 5))
+    plt.plot(steps, losses)
+    plt.xlabel('Training Step')
+    plt.ylabel('Train Loss')
+    plt.title('Aurora Training Loss Curve')
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_path, 'train_loss_curve.png'), dpi=200)
+    plt.close()
+
+    print(f'[INFO] Saved train loss curve to {os.path.join(output_path, "train_loss_curve.png")}')
+
+# plot val loss
+
+def save_validation_loss_curve(trainer, output_path):
+    log_history = trainer.state.log_history
+
+    steps = []
+    losses = []
+
+    for item in log_history:
+        if 'eval_loss' in item and 'step' in item:
+            try:
+                steps.append(item['step'])
+                losses.append(float(item['eval_loss']))
+            except Exception:
+                continue
+
+    if len(losses) == 0:
+        print('[WARN] No validation loss found in trainer.state.log_history')
+        return
+
+    os.makedirs(output_path, exist_ok=True)
+
+    # 保存原始 val loss 记录
+    with open(os.path.join(output_path, 'val_loss_history.json'), 'w', encoding='utf-8') as f:
+        json.dump(
+            [{'step': s, 'loss': l} for s, l in zip(steps, losses)],
+            f,
+            ensure_ascii=False,
+            indent=2
+        )
+
+    # 画图
+    plt.figure(figsize=(8, 5))
+    plt.plot(steps, losses)
+    plt.xlabel('Validation Step')
+    plt.ylabel('Val Loss')
+    plt.title('Aurora Validation Loss Curve')
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_path, 'val_loss_curve.png'), dpi=200)
+    plt.close()
+
+    print(f'[INFO] Saved val loss curve to {os.path.join(output_path, "val_loss_curve.png")}')
